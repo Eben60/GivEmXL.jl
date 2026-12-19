@@ -1,10 +1,45 @@
 using Unitful: lookup_units
 
-"""
-    s2unit(str::AbstractString) → ::Quantity
+const _UNIT_OPS = Dict{Symbol, Function}(
+    :* => *,
+    :/ => /,
+    :^ => ^,
+    :sqrt => sqrt,
+    :√ => √,
+    :+ => +,
+    :- => -,
+    :// => //,
+)
 
-Strips all kinds of quotation marks and parses a string into `Quantity`. 
-See also `Unitful.uparse`
+"""
+    eval_unit_expr(ex) → Any
+
+Recursively evaluate a unit expression previously processed by `Unitful.lookup_units`,
+supporting only `Unitful.allowed_funcs` calls and tuples without `eval` or `JuliaInterpreter`.
+
+Function `eval_unit_expr` is internal.
+"""
+function eval_unit_expr(ex::Expr)
+    if ex.head === :call
+        op = ex.args[1]
+        f = get(_UNIT_OPS, op, nothing)
+        isnothing(f) && throw(ArgumentError("Unsupported unit expression operator: $op"))
+        args = map(eval_unit_expr, @view ex.args[2:end])
+        return f(args...)
+    elseif ex.head === :tuple
+        return Tuple(map(eval_unit_expr, ex.args))
+    else
+        throw(ArgumentError("Unsupported unit expression head: $(ex.head)"))
+    end
+end
+eval_unit_expr(x) = x
+
+"""
+    s2unit(str::Union{AbstractString, Missing}; unit_context=Unitful) → Any
+
+Strips all kinds of quotation marks and parses a string into a `Unitful` unit, `Quantity`,
+number, or tuple of units (or returns `missing` if `str` is `missing`).
+See also `Unitful.uparse`.
 
 # Throws
 
@@ -13,20 +48,16 @@ See also `Unitful.uparse`
 Function `s2unit` is internal.
 """
 function s2unit(str; unit_context=Unitful)
-    # Unitful.uparse() breaks precompilation
+    # Unitful.uparse() uses eval into Unitful and breaks precompilation:
     # https://github.com/PainterQubits/Unitful.jl/issues/649
-    # https://github.com/PainterQubits/Unitful.jl/pull/655 
     ismissing(str) && return str
 
-    ex = nothing
     qmarks = ['"', '\'', '«', '»', '‘', '’', '“', '”', '„', '‟', ]
     try
         str = strip(str, qmarks)
         ex = Meta.parse(str)
-        isa(ex, Symbol) && return lookup_units(unit_context, ex)
-        isa(ex, Number) && return lookup_units(unit_context, ex)
         ex_processed = lookup_units(unit_context, ex)
-        return JuliaInterpreter.finish_and_return!(JuliaInterpreter.Frame(Unitful, ex_processed))
+        return eval_unit_expr(ex_processed)
     catch e
         println("error trying to convert $str")
         rethrow(e)

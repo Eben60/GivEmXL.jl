@@ -52,4 +52,95 @@ df = combine2df([(;df_row=(;a=1, b=2)), (;df_row=(;a=3, b=4))])
 @test df == DataFrame(a=[1,3], b=[2,4])
 
 end
-;
+
+module _TestUnitContext
+    using Unitful
+    const mylen = Unitful.m
+end
+
+using Suppressor: @suppress_out
+
+@testset "s2unit" begin
+    using GivEmXL: s2unit, eval_unit_expr
+
+    # missing
+    @test ismissing(s2unit(missing))
+
+    # numbers
+    @test s2unit("100") === 100
+    @test s2unit("3.14") === 3.14
+    @test s2unit("-2.5") === -2.5
+
+    # single unit symbols
+    @test s2unit("m") == u"m"
+    @test s2unit("°C") == u"°C"
+    @test s2unit("μA") == u"μA"
+    @test s2unit("cm") == u"cm"
+
+    # compound expressions (*, /, ^, unary +/-, parentheses, n-ary *, scientific notation)
+    @test s2unit("cm^2/s") == u"cm^2/s"
+    @test s2unit("100m/s^2") == 100u"m/s^2"
+    @test s2unit("m^-2") == u"m^-2"
+    @test s2unit("m^-(2)") == u"m^-2"
+    @test s2unit("1/s") == u"1/s"
+    @test s2unit("2 * 3 * m") == 6u"m"
+    @test s2unit("(m/s)^2") == u"m^2/s^2"
+    @test s2unit("-5m/s") == -5u"m/s"
+    @test s2unit("+5m/s") == 5u"m/s"
+    @test s2unit("1e-3m") == 0.001u"m"
+
+    # rational exponents (//)
+    @test s2unit("m^(1//2)") == u"m^(1//2)"
+    @test s2unit("m^(-1//2)") == u"m^(-1//2)"
+
+    # sqrt and √
+    @test s2unit("sqrt(cm^2)") == u"cm"
+    @test s2unit("√(m^2)") == u"m"
+
+    # addition and subtraction
+    @test s2unit("1m + 200cm") == 3u"m"
+    @test s2unit("5m - 2m") == 3u"m"
+
+    # affine and logarithmic units
+    @test s2unit("25°C") == 25u"°C"
+    @test s2unit("1.0*dB") == 1.0u"dB"
+
+    # unit tuples
+    @test s2unit("m, kg, s") == (u"m", u"kg", u"s")
+    @test s2unit("(m, kg, s)") == (u"m", u"kg", u"s")
+
+    # quote stripping across styles
+    @test s2unit("\"cm^2/s\"") == u"cm^2/s"
+    @test s2unit("'cm^2/s'") == u"cm^2/s"
+    @test s2unit("«100m/s^2»") == 100u"m/s^2"
+    @test s2unit("“m/s”") == u"m/s"
+    @test s2unit("\'cm^2/s‟") == u"cm^2/s"
+
+    # custom unit_context (Module and Vector{Module})
+    @test s2unit("mylen"; unit_context = _TestUnitContext) == u"m"
+    @test s2unit("2mylen/s"; unit_context = [Unitful, _TestUnitContext]) == 2u"m/s"
+
+    # parity with Unitful.uparse
+    parity_cases = [
+        "m",
+        "cm^2/s",
+        "100m/s^2",
+        "m^(1//2)",
+        "√(m^2)",
+        "1m + 200cm",
+        "25°C",
+        "1.0*dB",
+        "m, kg, s",
+    ]
+    for str in parity_cases
+        @test s2unit(str) == Unitful.uparse(str)
+    end
+
+    # error and safety checks
+    @test_throws ArgumentError @suppress_out s2unit("println(1)")
+    @test_throws ArgumentError @suppress_out s2unit("not_a_real_unit")
+    @test_throws Exception @suppress_out s2unit("1 +")
+    @test_throws Exception @suppress_out s2unit("")
+    @test_throws ArgumentError eval_unit_expr(:(println(1)))
+    @test_throws ArgumentError eval_unit_expr(:(a = 1))
+end
