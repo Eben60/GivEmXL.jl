@@ -1,6 +1,6 @@
 ## Release Notes
 
-### Release 0.2.2..0.2.12
+### Release 0.2.2..0.2.13
 
 Some fixes. Added package docstring.
 

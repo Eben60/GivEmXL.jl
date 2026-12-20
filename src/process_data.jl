@@ -16,12 +16,16 @@ const _UNIT_OPS = Dict{Symbol, Function}(
 
 Recursively evaluate a unit expression previously processed by `Unitful.lookup_units`,
 supporting only `Unitful.allowed_funcs` calls and tuples without `eval` or `JuliaInterpreter`.
+Literal `Int` exponents are evaluated via `Base.literal_pow` to match Julia's lowering of `x^n`.
 
 Function `eval_unit_expr` is internal.
 """
 function eval_unit_expr(ex::Expr)
     if ex.head === :call
         op = ex.args[1]
+        if op === :^ && length(ex.args) == 3 && ex.args[3] isa Int
+            return Base.literal_pow(^, eval_unit_expr(ex.args[2]), Val(ex.args[3]))
+        end
         f = get(_UNIT_OPS, op, nothing)
         isnothing(f) && throw(ArgumentError("Unsupported unit expression operator: $op"))
         args = map(eval_unit_expr, @view ex.args[2:end])

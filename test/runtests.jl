@@ -93,6 +93,16 @@ using Suppressor: @suppress_out
     @test s2unit("m^(1//2)") == u"m^(1//2)"
     @test s2unit("m^(-1//2)") == u"m^(-1//2)"
 
+    # negative and literal Int exponents (Base.literal_pow parity)
+    @test s2unit("10^-3 * m") === 10^-3 * u"m"
+    @test s2unit("(2m)^-1") === (2u"m")^-1
+    @test s2unit("2^-1") === 2^-1
+    @test s2unit("π^-2") === π^-2
+    @test s2unit("m^0") === u"m^0"
+    @test s2unit("m^0.5") === u"m^0.5"
+    @test_throws DomainError @suppress_out s2unit("10^-(3)")
+    @test_throws DomainError @suppress_out s2unit("10^-(1+2)")
+
     # sqrt and √
     @test s2unit("sqrt(cm^2)") == u"cm"
     @test s2unit("√(m^2)") == u"m"
@@ -125,6 +135,12 @@ using Suppressor: @suppress_out
         "m",
         "cm^2/s",
         "100m/s^2",
+        "10^-3 * m",
+        "(2m)^-1",
+        "2^-1",
+        "π^-2",
+        "m^-2",
+        "m^0",
         "m^(1//2)",
         "√(m^2)",
         "1m + 200cm",
